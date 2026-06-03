@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  localstack:
+    image: localstack/localstack:3.4.0
+    container_name: banking_localstack
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=s3,sqs
+      - AWS_DEFAULT_REGION=us-east-1
+      - EDGE_PORT=4566
+    volumes:
+      - "./.localstack:/var/lib/localstack"
+    networks:
+      - banking-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: banking_backend
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:h2:mem:paymentdb;MODE=Oracle;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+      - AWS_LOCALSTACK_ENDPOINT=http://localstack:4566
+      - AWS_SQS_QUEUE-URL=http://localstack:4566/000000000000/payment-notifications
+    depends_on:
+      - localstack
+    networks:
+      - banking-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: banking_frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - backend
+    networks:
+      - banking-network
+
+networks:
+  banking-network:
+    driver: bridge
