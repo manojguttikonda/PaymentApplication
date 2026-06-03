@@ -1,0 +1,136 @@
+<div class="form-container-wrapper">
+  <div class="card form-card animate-fade-in">
+    <div class="card-glass"></div>
+    <div class="form-header">
+      <h2><i class="fa-solid fa-paper-plane"></i> Execute Transfer</h2>
+      <p class="subtitle">Submit an instant, secure payment. Powered by idempotency safeguards.</p>
+    </div>
+
+    <!-- Alert Banners -->
+    <div *ngIf="successMessage" class="alert alert-success animate-slide-in">
+      <i class="fa-solid fa-circle-check"></i> {{ successMessage }}
+    </div>
+    <div *ngIf="errorMessage" class="alert alert-danger animate-slide-in">
+      <i class="fa-solid fa-circle-exclamation"></i> {{ errorMessage }}
+    </div>
+
+    <!-- Payment details card shown after processing -->
+    <div *ngIf="lastPaymentResult" class="receipt-box animate-slide-in">
+      <h4><i class="fa-solid fa-file-invoice-dollar"></i> Live Transaction Status</h4>
+      <div class="receipt-grid">
+        <div class="receipt-item"><strong>ID:</strong> {{ lastPaymentResult.id }}</div>
+        <div class="receipt-item"><strong>From:</strong> {{ lastPaymentResult.sourceAccountNumber }}</div>
+        <div class="receipt-item"><strong>To:</strong> {{ lastPaymentResult.destinationAccountNumber }}</div>
+        <div class="receipt-item"><strong>Amount:</strong> {{ lastPaymentResult.amount | currency }}</div>
+        <div class="receipt-item">
+          <strong>Status:</strong>
+          <span class="status-badge" [ngClass]="lastPaymentResult.status.toLowerCase()">
+            {{ lastPaymentResult.status }}
+          </span>
+        </div>
+        <div class="receipt-item" *ngIf="lastPaymentResult.failureReason">
+          <strong>Failure Reason:</strong> <span class="text-danger">{{ lastPaymentResult.failureReason }}</span>
+        </div>
+        <div class="receipt-item idempotency-display" [title]="lastPaymentResult.idempotencyKey">
+          <strong>Idempotency Key Used:</strong> <code>{{ lastPaymentResult.idempotencyKey.slice(0, 16) }}...</code>
+        </div>
+      </div>
+
+      <div class="receipt-actions">
+        <button (click)="retryWithSameKey()" [disabled]="submitting" class="btn btn-secondary">
+          <i class="fa-solid fa-rotate-right"></i> Re-submit Same Request (Test Idempotency)
+        </button>
+        <button (click)="generateNewIdempotencyKey()" class="btn btn-ghost">
+          New Transaction
+        </button>
+      </div>
+    </div>
+
+    <form [formGroup]="transferForm" (ngSubmit)="onSubmit()" class="banking-form" *ngIf="!lastPaymentResult">
+      <!-- Source Account -->
+      <div class="form-group">
+        <label for="sourceAccountNumber">Debit Source Account</label>
+        <div class="input-wrapper">
+          <i class="fa-solid fa-wallet input-icon"></i>
+          <select id="sourceAccountNumber" formControlName="sourceAccountNumber" class="form-control">
+            <option value="" disabled>Select source account</option>
+            <option *ngFor="let acc of accounts" [value]="acc.accountNumber">
+              {{ acc.ownerName }} (•••• {{ acc.accountNumber }}) - Balance: {{ acc.balance | currency }}
+            </option>
+          </select>
+        </div>
+        <div *ngIf="transferForm.get('sourceAccountNumber')?.touched && transferForm.get('sourceAccountNumber')?.invalid" class="validation-msg">
+          Source account is required.
+        </div>
+      </div>
+
+      <!-- Destination Account -->
+      <div class="form-group">
+        <label for="destinationAccountNumber">Credit Destination Account Number</label>
+        <div class="input-wrapper">
+          <i class="fa-solid fa-arrow-pointer input-icon"></i>
+          <input
+            id="destinationAccountNumber"
+            type="text"
+            formControlName="destinationAccountNumber"
+            placeholder="e.g. 222222"
+            class="form-control"
+          />
+        </div>
+        <div *ngIf="transferForm.get('destinationAccountNumber')?.touched && transferForm.get('destinationAccountNumber')?.invalid" class="validation-msg">
+          Destination account number is required.
+        </div>
+      </div>
+
+      <!-- Amount -->
+      <div class="form-group">
+        <label for="amount">Transfer Amount ($)</label>
+        <div class="input-wrapper">
+          <span class="currency-symbol">$</span>
+          <input
+            id="amount"
+            type="number"
+            formControlName="amount"
+            placeholder="0.00"
+            min="0.01"
+            step="0.01"
+            class="form-control currency-input"
+          />
+        </div>
+        <div *ngIf="transferForm.get('amount')?.touched && transferForm.get('amount')?.invalid" class="validation-msg">
+          Amount must be greater than or equal to $0.01.
+        </div>
+      </div>
+
+      <!-- Idempotency Key (Read-only + Action) -->
+      <div class="form-group">
+        <label for="idempotencyKey">
+          Idempotency Key (Distributed Safety)
+        </label>
+        <div class="input-wrapper idempotency-group">
+          <i class="fa-solid fa-fingerprint input-icon"></i>
+          <input
+            id="idempotencyKey"
+            type="text"
+            formControlName="idempotencyKey"
+            readonly
+            class="form-control readonly-input"
+          />
+          <button type="button" (click)="generateNewIdempotencyKey()" class="btn-refresh-key" title="Generate New Key">
+            <i class="fa-solid fa-arrows-rotate"></i>
+          </button>
+        </div>
+        <small class="form-help">Protects against duplicate charges from double-clicks or unstable connections.</small>
+      </div>
+
+      <!-- Form Actions -->
+      <div class="form-actions">
+        <a routerLink="/dashboard" class="btn btn-ghost"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
+        <button type="submit" [disabled]="transferForm.invalid || submitting" class="btn btn-primary">
+          <span *ngIf="submitting" class="spinner btn-spinner"></span>
+          <span *ngIf="!submitting"><i class="fa-solid fa-paper-plane"></i> Authorize Transfer</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

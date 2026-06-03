@@ -1,0 +1,113 @@
+<div class="dashboard-container">
+  <!-- Top bar / Welcome banner -->
+  <header class="dashboard-header animate-fade-in">
+    <div>
+      <h1>Digital Banking Portal</h1>
+      <p class="subtitle">Welcome to your secure apex workspace. Manage accounts and execute payments seamlessly.</p>
+    </div>
+    <div class="header-actions">
+      <a routerLink="/load" class="btn btn-secondary"><i class="fa-solid fa-plus-circle"></i> Load Account</a>
+      <a routerLink="/transfer" class="btn btn-primary"><i class="fa-solid fa-paper-plane"></i> Make Payment</a>
+    </div>
+  </header>
+
+  <!-- Error display -->
+  <div *ngIf="errorMessage" class="alert alert-danger animate-slide-in">
+    <i class="fa-solid fa-circle-exclamation"></i> {{ errorMessage }}
+  </div>
+
+  <!-- Accounts Grid -->
+  <section class="accounts-section">
+    <h2 class="section-title">My Accounts</h2>
+    <div *ngIf="loadingAccounts" class="loading-state">
+      <div class="spinner"></div>
+      <p>Retrieving secure account records...</p>
+    </div>
+
+    <div *ngIf="!loadingAccounts && accounts.length === 0" class="empty-state">
+      <i class="fa-solid fa-vault empty-icon"></i>
+      <p>No active accounts found in database. Create accounts to get started.</p>
+    </div>
+
+    <div *ngIf="!loadingAccounts && accounts.length > 0" class="accounts-grid animate-fade-in">
+      <div *ngFor="let acc of accounts; let idx = index" class="credit-card" [ngClass]="'card-color-' + (idx % 3)">
+        <div class="card-glass"></div>
+        <div class="card-header">
+          <span class="card-brand"><i class="fa-solid fa-network-wired"></i> Apex Bank</span>
+          <span class="card-chip"><i class="fa-solid fa-microchip"></i></span>
+        </div>
+        <div class="card-body">
+          <p class="balance-label">Available Balance</p>
+          <h3 class="balance-value">{{ acc.balance | currency:'USD':'symbol':'1.2-4' }}</h3>
+        </div>
+        <div class="card-footer">
+          <div>
+            <p class="card-holder">Account Holder</p>
+            <p class="holder-name">{{ acc.ownerName }}</p>
+          </div>
+          <div>
+            <p class="card-number-lbl">Account Number</p>
+            <p class="card-number-val">•••• {{ acc.accountNumber }}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Payment History Section -->
+  <section class="history-section">
+    <h2 class="section-title">Transaction Ledger</h2>
+    <div *ngIf="loadingTransactions" class="loading-state">
+      <div class="spinner"></div>
+      <p>Reading secure ledgers...</p>
+    </div>
+
+    <div *ngIf="!loadingTransactions && transactions.length === 0" class="empty-state">
+      <i class="fa-solid fa-list-ul empty-icon"></i>
+      <p>No past transactions found. Submit a payment to record history.</p>
+    </div>
+
+    <div *ngIf="!loadingTransactions && transactions.length > 0" class="table-container animate-fade-in">
+      <table class="transaction-table">
+        <thead>
+          <tr>
+            <th>Transaction ID</th>
+            <th>Source Account</th>
+            <th>Destination Account</th>
+            <th>Amount</th>
+            <th>Date & Time</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let tx of transactions" class="transaction-row">
+            <td class="tx-id" [title]="tx.id">
+              <i class="fa-solid fa-receipt"></i> {{ tx.id.slice(0, 8) }}...
+            </td>
+            <td>
+              <span class="acc-badge"><i class="fa-solid fa-arrow-right-from-bracket"></i> {{ tx.sourceAccountNumber }}</span>
+            </td>
+            <td>
+              <span class="acc-badge"><i class="fa-solid fa-arrow-right-to-bracket"></i> {{ tx.destinationAccountNumber }}</span>
+            </td>
+            <td class="tx-amount" [ngClass]="tx.status === 'SUCCESS' ? 'text-success' : 'text-danger'">
+              {{ tx.amount | currency }}
+            </td>
+            <td class="tx-date">{{ tx.paymentDate | date:'medium' }}</td>
+            <td>
+              <span class="status-badge" [ngClass]="tx.status.toLowerCase()">
+                <i class="fa-solid" [ngClass]="{
+                  'fa-circle-check': tx.status === 'SUCCESS',
+                  'fa-circle-xmark': tx.status === 'FAILED',
+                  'fa-circle-notch fa-spin': tx.status === 'PENDING'
+                }"></i>
+                {{ tx.status }}
+              </span>
+              <p *ngIf="tx.failureReason" class="failure-reason-tooltip">{{ tx.failureReason }}</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
