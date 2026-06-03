@@ -1,0 +1,77 @@
+name: Apex Digital Banking CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  backend-ci:
+    name: Backend CI (Java 17 + Maven)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Build and run JUnit tests
+        run: |
+          cd backend
+          mvn clean test
+
+      - name: Verify package compilation
+        run: |
+          cd backend
+          mvn package -DskipTests
+
+  frontend-ci:
+    name: Frontend CI (Node + Angular)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: |
+          cd frontend
+          npm install
+
+      - name: Verify production build compilation
+        run: |
+          cd frontend
+          npm run build
+
+  terraform-ci:
+    name: Infrastructure CI (Terraform Validate)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.5.7"
+
+      - name: Terraform format check
+        run: |
+          cd terraform
+          terraform fmt -check
+
+      - name: Terraform initialization and validation
+        run: |
+          cd terraform
+          terraform init -backend=false
+          terraform validate
