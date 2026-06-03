@@ -43,7 +43,8 @@ Follow these step-by-step instructions to boot the ecosystem:
 
 1. **Clone the Repository** and navigate to the project directory:
    ```bash
-   cd "/Users/harikrishnareddyregalla/Desktop/Payment Application"
+   git clone https://github.com/manojguttikonda/PaymentApplication.git
+   cd PaymentApplication
    ```
 2. **Build Backend & Frontend**:
    ```bash
