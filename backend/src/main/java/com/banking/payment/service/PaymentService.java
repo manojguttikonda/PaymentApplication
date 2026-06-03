@@ -1,23 +1,21 @@
 package com.banking.payment.service;
 
-import com.banking.payment.exception.AccountNotFoundException;
-import com.banking.payment.exception.IdempotencyConflictException;
-import com.banking.payment.exception.InsufficientFundsException;
-import com.banking.payment.exception.InvalidPaymentException;
+import com.banking.payment.dto.PaymentRequestDto;
+import com.banking.payment.dto.PaymentResponseDto;
 import com.banking.payment.model.Account;
-import com.banking.payment.model.Payment;
+import com.banking.payment.model.PaymentRecord;
+import com.banking.payment.model.PaymentRecord.Status;
 import com.banking.payment.model.PaymentRequest;
 import com.banking.payment.repository.AccountRepository;
-import com.banking.payment.repository.PaymentRepository;
+import com.banking.payment.repository.PaymentRecordRepository;
+import com.banking.payment.repository.PaymentRequestRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.util.List;
+import java.time.LocalDateTime;
 import java.util.Optional;
-import java.util.UUID;
 
 @Service
 public class PaymentService {
@@ -25,128 +23,117 @@ public class PaymentService {
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
 
     private final AccountRepository accountRepository;
-    private final PaymentRepository paymentRepository;
-    private final AwsService awsService;
+    private final PaymentRequestRepository paymentRequestRepository;
+    private final PaymentRecordRepository paymentRecordRepository;
 
-    public PaymentService(AccountRepository accountRepository, PaymentRepository paymentRepository, AwsService awsService) {
+    public PaymentService(AccountRepository accountRepository,
+                          PaymentRequestRepository paymentRequestRepository,
+                          PaymentRecordRepository paymentRecordRepository) {
         this.accountRepository = accountRepository;
-        this.paymentRepository = paymentRepository;
-        this.awsService = awsService;
-    }
-
-    public List<Account> getAllAccounts() {
-        return accountRepository.findAll();
-    }
-
-    public Account getAccountByNumber(String accountNumber) {
-        return accountRepository.findByAccountNumber(accountNumber)
-                .orElseThrow(() -> new AccountNotFoundException("Account " + accountNumber + " not found."));
+        this.paymentRequestRepository = paymentRequestRepository;
+        this.paymentRecordRepository = paymentRecordRepository;
     }
 
     @Transactional
-    public Account loadBalance(String accountNumber, BigDecimal amount) {
-        log.info("Loading balance of {} into account {}", amount, accountNumber);
-        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Load amount must be greater than zero.");
+    public PaymentResponseDto submitPayment(PaymentRequestDto dto) {
+        log.info("Processing payment request id={} from account={} to account={} amount={} {}",
+                dto.requestId(), dto.sourceAccountId(), dto.destinationAccountId(),
+                dto.amount(), dto.currencyCode());
+
+        // Rule 6 — Idempotency: return existing record if requestId already processed
+        Optional<PaymentRecord> existingRecord = paymentRecordRepository.findByRequestId(dto.requestId());
+        if (existingRecord.isPresent()) {
+            log.info("Duplicate requestId={} detected — returning cached result", dto.requestId());
+            PaymentRecord record = existingRecord.get();
+            return new PaymentResponseDto(
+                    record.getPaymentId(),
+                    record.getRequestId(),
+                    record.getStatus().name(),
+                    record.getErrorMessage()
+            );
         }
-        Account account = accountRepository.findByAccountNumber(accountNumber)
-                .orElseThrow(() -> new AccountNotFoundException("Account " + accountNumber + " not found."));
-        
-        account.setBalance(account.getBalance().add(amount));
-        return accountRepository.save(account);
+
+        // Rule 3 — Amount validation
+        if (dto.amount() == null || dto.amount().signum() <= 0) {
+            log.warn("Rejected payment {}: amount must be positive", dto.requestId());
+            return persistAndReturn(dto, Status.REJECTED, "Amount must be greater than zero");
+        }
+
+        // Rule 4 — Same account check
+        if (dto.sourceAccountId().equals(dto.destinationAccountId())) {
+            log.warn("Rejected payment {}: same source and destination", dto.requestId());
+            return persistAndReturn(dto, Status.REJECTED, "Source and destination accounts cannot be the same");
+        }
+
+        // Rule 1 — Source account must exist
+        Optional<Account> sourceOpt = accountRepository.findById(dto.sourceAccountId());
+        if (sourceOpt.isEmpty()) {
+            log.warn("Rejected payment {}: source account {} not found", dto.requestId(), dto.sourceAccountId());
+            return persistAndReturn(dto, Status.REJECTED, "Source account not found");
+        }
+
+        // Rule 2 — Destination account must exist
+        Optional<Account> destOpt = accountRepository.findById(dto.destinationAccountId());
+        if (destOpt.isEmpty()) {
+            log.warn("Rejected payment {}: destination account {} not found", dto.requestId(), dto.destinationAccountId());
+            return persistAndReturn(dto, Status.REJECTED, "Destination account not found");
+        }
+
+        Account source = sourceOpt.get();
+        Account destination = destOpt.get();
+
+        // Rule 7 — Currency code must match source account currency
+        if (!source.getCurrencyCode().trim().equalsIgnoreCase(dto.currencyCode().trim())) {
+            log.warn("Rejected payment {}: currency mismatch (account={} vs request={})",
+                    dto.requestId(), source.getCurrencyCode(), dto.currencyCode());
+            return persistAndReturn(dto, Status.REJECTED, "Currency mismatch");
+        }
+
+        // Rule 5 — Insufficient funds
+        if (source.getAvailableBalance().compareTo(dto.amount()) < 0) {
+            log.warn("Rejected payment {}: insufficient funds (balance={} < amount={})",
+                    dto.requestId(), source.getAvailableBalance(), dto.amount());
+            return persistAndReturn(dto, Status.REJECTED, "Insufficient funds");
+        }
+
+        // All rules passed — execute the transfer
+        source.setAvailableBalance(source.getAvailableBalance().subtract(dto.amount()));
+        destination.setAvailableBalance(destination.getAvailableBalance().add(dto.amount()));
+        accountRepository.save(source);
+        accountRepository.save(destination);
+
+        // Persist idempotency record
+        PaymentRequest paymentRequest = PaymentRequest.builder()
+                .requestId(dto.requestId())
+                .sourceAccountId(dto.sourceAccountId())
+                .destinationAccountId(dto.destinationAccountId())
+                .amount(dto.amount())
+                .currencyCode(dto.currencyCode())
+                .submittedAt(LocalDateTime.now())
+                .build();
+        paymentRequestRepository.save(paymentRequest);
+
+        PaymentRecord record = persistRecord(dto, Status.SUCCESS, null);
+        log.info("Payment {} completed successfully — paymentId={}", dto.requestId(), record.getPaymentId());
+        return new PaymentResponseDto(record.getPaymentId(), record.getRequestId(), record.getStatus().name(), null);
     }
 
-    @Transactional(noRollbackFor = {InsufficientFundsException.class, InvalidPaymentException.class})
-    public Payment processPayment(PaymentRequest request) {
-        log.info("Processing payment request. Idempotency Key: {}, Amount: {}", request.idempotencyKey(), request.amount());
-
-        // 1. Idempotency Check
-        Optional<Payment> existingPaymentOpt = paymentRepository.findByIdempotencyKey(request.idempotencyKey());
-        if (existingPaymentOpt.isPresent()) {
-            Payment existingPayment = existingPaymentOpt.get();
-            // Verify transaction details match
-            if (!existingPayment.getSourceAccountNumber().equals(request.sourceAccountNumber()) ||
-                !existingPayment.getDestinationAccountNumber().equals(request.destinationAccountNumber()) ||
-                existingPayment.getAmount().compareTo(request.amount()) != 0) {
-                log.warn("Idempotency conflict for key: {}", request.idempotencyKey());
-                throw new IdempotencyConflictException("Conflict: Idempotency key already used for a different payment request.");
-            }
-            log.info("Returning cached payment for idempotency key: {}", request.idempotencyKey());
-            return existingPayment;
-        }
-
-        // Create a new Payment record in PENDING state
-        String paymentId = UUID.randomUUID().toString();
-        Payment payment = new Payment(
-                paymentId,
-                request.sourceAccountNumber(),
-                request.destinationAccountNumber(),
-                request.amount(),
-                Payment.Status.PENDING,
-                request.idempotencyKey()
-        );
-
-        // 2. Business Validations
-        if (request.sourceAccountNumber().equals(request.destinationAccountNumber())) {
-            payment.setStatus(Payment.Status.FAILED);
-            payment.setFailureReason("Source and destination accounts cannot be the same.");
-            paymentRepository.save(payment);
-            awsService.publishPaymentEvent(paymentId, request.sourceAccountNumber(), request.destinationAccountNumber(), request.amount(), "FAILED");
-            throw new InvalidPaymentException("Source and destination accounts cannot be the same.");
-        }
-
-        Account sourceAccount = accountRepository.findByAccountNumber(request.sourceAccountNumber())
-                .orElseThrow(() -> new AccountNotFoundException("Source account " + request.sourceAccountNumber() + " not found."));
-
-        Account destinationAccount = accountRepository.findByAccountNumber(request.destinationAccountNumber())
-                .orElseThrow(() -> new AccountNotFoundException("Destination account " + request.destinationAccountNumber() + " not found."));
-
-        if (sourceAccount.getBalance().compareTo(request.amount()) < 0) {
-            payment.setStatus(Payment.Status.FAILED);
-            payment.setFailureReason("Insufficient funds.");
-            paymentRepository.save(payment);
-            awsService.publishPaymentEvent(paymentId, request.sourceAccountNumber(), request.destinationAccountNumber(), request.amount(), "FAILED");
-            throw new InsufficientFundsException("Insufficient balance in source account.");
-        }
-
-        // 3. Execute Transfer
-        sourceAccount.setBalance(sourceAccount.getBalance().subtract(request.amount()));
-        destinationAccount.setBalance(destinationAccount.getBalance().add(request.amount()));
-
-        accountRepository.save(sourceAccount);
-        accountRepository.save(destinationAccount);
-
-        payment.setStatus(Payment.Status.SUCCESS);
-        Payment savedPayment = paymentRepository.save(payment);
-
-        log.info("Payment completed successfully. ID: {}", paymentId);
-
-        // 4. AWS LocalStack notifications/exports
-        awsService.publishPaymentEvent(paymentId, request.sourceAccountNumber(), request.destinationAccountNumber(), request.amount(), "SUCCESS");
-        
-        String receiptContent = String.format(
-                "=== DIGITAL BANKING PAYMENT RECEIPT ===\n" +
-                "Payment ID: %s\n" +
-                "Status: SUCCESS\n" +
-                "Source Account: %s\n" +
-                "Destination Account: %s\n" +
-                "Amount: $%s\n" +
-                "Date: %s\n" +
-                "Idempotency Key: %s\n" +
-                "======================================",
-                paymentId,
-                request.sourceAccountNumber(),
-                request.destinationAccountNumber(),
-                request.amount().toString(),
-                savedPayment.getPaymentDate().toString(),
-                request.idempotencyKey()
-        );
-        awsService.uploadPaymentReceipt(paymentId, receiptContent);
-
-        return savedPayment;
+    // Persists a rejected/failed PaymentRecord and returns the DTO — does NOT alter account balances
+    private PaymentResponseDto persistAndReturn(PaymentRequestDto dto, Status status, String errorMessage) {
+        PaymentRecord record = persistRecord(dto, status, errorMessage);
+        return new PaymentResponseDto(record.getPaymentId(), record.getRequestId(), status.name(), errorMessage);
     }
 
-    public List<Payment> getPaymentHistory() {
-        return paymentRepository.findAllByOrderByPaymentDateDesc();
+    private PaymentRecord persistRecord(PaymentRequestDto dto, Status status, String errorMessage) {
+        PaymentRecord record = PaymentRecord.builder()
+                .requestId(dto.requestId())
+                .sourceAccountId(dto.sourceAccountId())
+                .destinationAccountId(dto.destinationAccountId())
+                .amount(dto.amount())
+                .currencyCode(dto.currencyCode())
+                .status(status)
+                .errorMessage(errorMessage)
+                .build();
+        return paymentRecordRepository.save(record);
     }
 }

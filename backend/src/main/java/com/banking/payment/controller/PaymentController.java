@@ -1,19 +1,20 @@
 package com.banking.payment.controller;
 
-import com.banking.payment.model.Payment;
-import com.banking.payment.model.PaymentRequest;
+import com.banking.payment.dto.PaymentRequestDto;
+import com.banking.payment.dto.PaymentResponseDto;
 import com.banking.payment.service.PaymentService;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-
 @RestController
 @RequestMapping("/api/payments")
-@CrossOrigin(origins = "*")
+@CrossOrigin(origins = "http://localhost:4200")
 public class PaymentController {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentController.class);
 
     private final PaymentService paymentService;
 
@@ -22,13 +23,9 @@ public class PaymentController {
     }
 
     @PostMapping
-    public ResponseEntity<Payment> submitPayment(@Valid @RequestBody PaymentRequest request) {
-        Payment processedPayment = paymentService.processPayment(request);
-        return new ResponseEntity<>(processedPayment, HttpStatus.CREATED);
-    }
-
-    @GetMapping
-    public ResponseEntity<List<Payment>> getPaymentHistory() {
-        return ResponseEntity.ok(paymentService.getPaymentHistory());
+    public ResponseEntity<PaymentResponseDto> submitPayment(@Valid @RequestBody PaymentRequestDto request) {
+        log.info("Received POST /api/payments for requestId={}", request.requestId());
+        PaymentResponseDto response = paymentService.submitPayment(request);
+        return ResponseEntity.ok(response);
     }
 }

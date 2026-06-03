@@ -1,21 +1,41 @@
 package com.banking.payment.model;
 
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
-public record PaymentRequest(
-    @NotBlank(message = "Source account number is required")
-    String sourceAccountNumber,
+@Entity
+@Table(name = "PAYMENT_REQUESTS")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class PaymentRequest {
 
-    @NotBlank(message = "Destination account number is required")
-    String destinationAccountNumber,
+    @Id
+    @Column(name = "REQUEST_ID", length = 36)
+    private String requestId;
 
-    @NotNull(message = "Payment amount is required")
-    @DecimalMin(value = "0.01", message = "Amount must be greater than or equal to 0.01")
-    BigDecimal amount,
+    @Column(name = "SOURCE_ACCOUNT_ID", nullable = false)
+    private Long sourceAccountId;
 
-    @NotBlank(message = "Idempotency key is required")
-    String idempotencyKey
-) {}
+    @Column(name = "DEST_ACCOUNT_ID", nullable = false)
+    private Long destinationAccountId;
+
+    @Column(name = "AMOUNT", precision = 19, scale = 2, nullable = false)
+    private BigDecimal amount;
+
+    @Column(name = "CURRENCY_CODE", length = 3, nullable = false)
+    private String currencyCode;
+
+    @Column(name = "SUBMITTED_AT", nullable = false)
+    private LocalDateTime submittedAt;
+}
