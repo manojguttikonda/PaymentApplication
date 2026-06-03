@@ -1,99 +1,190 @@
-# Apex Digital Bank: Mini Payment Application
+# Mini Digital Banking Payment Application
 
-Welcome to the **Apex Digital Bank Payments Portal**. This is a complete, production-aware, locally runnable full-stack application simulating a digital banking workspace. Users can load funds into accounts, execute idempotent payment transfers between accounts, and view immediate transaction history.
-
----
-
-## 🛠️ Technology Stack
-
-- **Backend**: Java 17 + Spring Boot 3.x (Spring Data JPA, validation, REST).
-- **Frontend**: Angular 17+ (standalone components, reactive forms, routing).
-- **Database**: H2 Database configured in **Oracle compatibility mode** to support Oracle-style SQL data types (`VARCHAR2`, `NUMBER`) and custom constraint identifiers.
-- **Infrastructure**: Terraform + LocalStack (simulates AWS S3 receipt storage and SQS event notifications entirely locally).
-- **Orchestration**: Docker + Docker Compose + GNU Makefile.
-- **CI/CD**: GitHub Actions (lint, test, build verification for backend, frontend, and infrastructure).
+Welcome to the **Apex Digital Banking Payments Portal**. This is a complete, production-aware, locally runnable full-stack application simulating a digital banking workspace. Users can lookup verified account records, execute idempotent payment transfers between accounts, and view immediate transaction logs in a modern, single-page application.
 
 ---
 
-## 🏗️ Architecture Blueprint
+## 1. Project Overview
+This application simulates a mini payment application for a digital banking platform. It allows:
+- **Account Lookup**: Retrieving verified digital banking account profiles.
+- **Idempotent Payment Transfer**: Executing atomic transfers between two accounts with a custom Request ID (UUID) acting as an idempotency key to prevent double charging.
+- **Transaction Ledgers**: Color-coded, responsive historical payment log queryable per account.
 
-```mermaid
-graph TD
-    A[Angular 17 Client: Port 4200] -->|HTTPS REST| B[Spring Boot API: Port 8080]
-    B -->|JPA / SQL| C[H2 Memory DB: Oracle Mode]
-    B -->|SDK v2 PutObject| D[LocalStack S3 Bucket: Receipts]
-    B -->|SDK v2 SendMessage| E[LocalStack SQS Queue: Events]
-```
-
-### Key Production-Grade Features
-1. **API Idempotency Guarantee**: Every transfer includes an `Idempotency-Key` header/payload field. Double clicks or network retries targeting the same key return the original cached response directly without duplicate debits. Different parameters submitted with the same key throw an HTTP `409 Conflict`.
-2. **Oracle Database Compatibility Mode**: Tables (`ACCOUNTS`, `PAYMENTS`) and indexes are provisioned via traditional schema scripts using Oracle database types.
-3. **Resilient LocalStack Bootstrapping**: The backend auto-verifies and bootstraps SQS queues and S3 buckets on startup if they don't exist, preventing startup race conditions with Docker Compose.
+It is designed for local development and verification, integrating Spring Boot, Angular, Oracle-style H2 SQL, Terraform, and LocalStack.
 
 ---
 
-## 🚀 Getting Started
+## 2. Architecture Summary
+The application follows a standard multi-tiered architecture:
+- **Client (Frontend)**: Angular 17 Single Page Application running in a lightweight Nginx container proxying backend API requests.
+- **Server (Backend)**: Java 17 + Spring Boot 3.x API implementing business validation, transaction handling, and idempotency tracking.
+- **Database (Persistence)**: H2 Database in Oracle Compatibility Mode executing schema scripts using pure Oracle DDL syntax.
+- **Infrastructure**: LocalStack mock AWS emulator provisioning S3 buckets, ECS clusters, and SSM parameters.
 
-### Prerequisites
-Make sure you have the following installed on your machine:
-- Docker and Docker Compose
-- Java 17 + Maven (if running/testing backend outside Docker)
-- Node.js 20 + npm (if running/testing frontend outside Docker)
-
-### Local Deployment
-To deploy the entire ecosystem (LocalStack, H2, Spring Boot, and Angular) with a single command:
-
-```bash
-make deploy
-```
-
-Once up and running:
-* **Frontend Portal**: [http://localhost:4200](http://localhost:4200)
-* **Backend REST API**: [http://localhost:8080](http://localhost:8080)
-* **H2 Database Console**: [http://localhost:8080/h2-console](http://localhost:8080/h2-console) (JDBC URL: `jdbc:h2:mem:paymentdb`, User: `sa`, Password: `[blank]`)
-* **LocalStack Edge Endpoint**: [http://localhost:4566](http://localhost:4566)
-
-To review running logs:
-```bash
-make logs
-```
-
-To tear down the environment (including Docker volumes):
-```bash
-make teardown
-```
+For detailed system visuals and control loops, see:
+- [System Architecture](file:///Users/harikrishnareddyregalla/Desktop/Payment%20Application/system-design/architecture-diagram.md)
+- [Payment Transaction Sequence Flow](file:///Users/harikrishnareddyregalla/Desktop/Payment%20Application/system-design/sequence-diagram.md)
 
 ---
 
-## 🧪 Testing
+## 3. Prerequisites
+Ensure you have the following installed locally:
+- **Java 17** (OpenJDK)
+- **Node.js 20+** and **npm**
+- **Docker Desktop**
+- **Terraform** (>= 1.5.0)
+- **LocalStack CLI** (Optional, for AWS verification)
+- **GNU Make**
 
-### Running Tests Locally
-To execute the backend unit tests validating the transaction service, validations, and idempotency logic:
+---
 
+## 4. Quick Start
+Follow these step-by-step instructions to boot the ecosystem:
+
+1. **Clone the Repository** and navigate to the project directory:
+   ```bash
+   cd "/Users/harikrishnareddyregalla/Desktop/Payment Application"
+   ```
+2. **Build Backend & Frontend**:
+   ```bash
+   make build
+   ```
+3. **Deploy the Infrastructure & Containers**:
+   ```bash
+   make deploy
+   ```
+4. **Access the Portal**:
+   - **Angular Web Portal**: [http://localhost:4200](http://localhost:4200)
+   - **Spring Boot REST API**: [http://localhost:8080](http://localhost:8080)
+   - **H2 Database Console**: [http://localhost:8080/h2-console](http://localhost:8080/h2-console) (JDBC URL: `jdbc:h2:mem:paymentsdb;MODE=Oracle`, Username: `sa`, Password: `[blank]`)
+   - **LocalStack Mock AWS Endpoint**: [http://localhost:4566](http://localhost:4566)
+5. **Teardown the Portal**:
+   ```bash
+   make teardown
+   ```
+
+---
+
+## 5. Makefile Commands
+
+| Command | Action |
+| :--- | :--- |
+| `make build` | Compiles the backend Java JAR (skipping tests) and compiles the Angular frontend packages. |
+| `make test` | Executes backend JUnit Mockito tests and verifies frontend compilation checks. |
+| `make deploy` | Launches localstack, backend, and frontend containers in the background, initializes Terraform, and applies infrastructure mocks. |
+| `make teardown` | Shuts down Docker Compose containers, removes networks/volumes, and destroys Terraform-provisioned infrastructure. |
+
+---
+
+## 6. Running Tests
+
+To run the automated tests validating the business rules, validations, and endpoints:
 ```bash
 make test
 ```
+This executes:
+- **Backend Unit & Integration Tests**: 13 unit tests (`PaymentServiceTest`) and integration tests (`PaymentControllerIntegrationTest`) covering business rule validations, idempotency check, database updates, and endpoint constraints.
+- **Frontend Compilation Checks**: Validates typescript builds using `tsc --noEmit` check.
 
 ---
 
-## 🕹️ Manual Verification Scenario
+## 7. API Reference
 
-1. Open [http://localhost:4200](http://localhost:4200) in your browser.
-2. Select **Load Funds** from the navbar, select an account (e.g. John Doe), input `$500`, and click **Complete Deposit**. You will be redirected to the dashboard, and see the updated balance.
-3. Select **Transfer** from the navbar:
-   - Choose John Doe (`111111`) as the Source Account.
-   - Type Jane Smith's account number `222222` as the Destination.
-   - Enter `$150.00` as the Amount.
-   - Keep the generated **Idempotency Key** unchanged.
-   - Click **Authorize Transfer**.
-4. You will see a green success receipt message!
-5. On the success screen, click **Re-submit Same Request (Test Idempotency)**. The API will immediately return the cached receipt, showing the transaction ID remains unchanged, and John Doe is NOT debited a second time.
-6. Click **New Transaction**, keep the same inputs but click the refresh icon next to the Idempotency Key to generate a new key, and submit. The transfer completes, and Jane Smith's balance increases.
-7. Verify AWS events in LocalStack by checking SQS or S3 files if you have the AWS CLI configured:
-   ```bash
-   # Check SQS events
-   aws --endpoint-url=http://localhost:4566 sqs receive-message --queue-url=http://localhost:4566/000000000000/payment-notifications
-   
-   # List S3 receipts
-   aws --endpoint-url=http://localhost:4566 s3 ls s3://banking-payment-receipts/
-   ```
+### 1. Lookup Account
+* **Method**: `GET`
+* **Path**: `/api/accounts/{accountId}`
+* **Response Body (`AccountDto`)**:
+  ```json
+  {
+    "accountId": 1001,
+    "accountName": "Alice Savings",
+    "currencyCode": "CAD",
+    "availableBalance": 5000.00
+  }
+  ```
+
+### 2. Submit Payment
+* **Method**: `POST`
+* **Path**: `/api/payments`
+* **Request Body (`PaymentRequestDto`)**:
+  ```json
+  {
+    "requestId": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+    "sourceAccountId": 1001,
+    "destinationAccountId": 1002,
+    "amount": 250.00,
+    "currencyCode": "CAD"
+  }
+  ```
+* **Response Body (`PaymentResponseDto`)**:
+  ```json
+  {
+    "paymentId": 1,
+    "requestId": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+    "status": "SUCCESS",
+    "errorMessage": null
+  }
+  ```
+
+### 3. Account Payment History
+* **Method**: `GET`
+* **Path**: `/api/accounts/{accountId}/payments`
+* **Response Body (`List<PaymentRecordDto>`)**:
+  ```json
+  [
+    {
+      "paymentId": 1,
+      "requestId": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+      "sourceAccountId": 1001,
+      "destinationAccountId": 1002,
+      "amount": 250.00,
+      "currencyCode": "CAD",
+      "status": "SUCCESS",
+      "errorMessage": null,
+      "createdTs": "2026-06-03T11:02:30.021"
+    }
+  ]
+  ```
+
+---
+
+## 8. Version Management
+The file `VERSION` located in the root directory acts as the single source of truth for the project version.
+- **Spring Boot App**: Injects version via Maven resource filtering at build time, accessible through `app.version` property.
+- **Angular App**: Reads it dynamically on build via the `set-env.js` node generator script, populating the environment configuration files.
+- **Makefile**: Parses it into the `VERSION` variable.
+- **GitHub Actions**: Reads the `VERSION` file for build verification and tagging.
+
+For any pull request introducing a meaningful change, ensure you bump the version string in `VERSION` following SemVer (e.g. `1.0.0` -> `1.1.0`).
+
+---
+
+## 9. LocalStack / Terraform AWS Simulation
+The project provisions simulated AWS components under `infra/` folder.
+- **SSM Parameter Store**: Stores the Database connection URL `/banking/database/url`.
+- **S3 Bucket**: Mocked static web bucket `apex-banking-static-web`.
+- **ECS Cluster**: Simulated cluster container target `banking-payment-cluster`.
+
+To verify provisioned mocks in LocalStack using the AWS CLI:
+```bash
+# Query database URL from SSM parameter store
+aws --endpoint-url=http://localhost:4566 ssm get-parameter --name "/banking/database/url"
+
+# List provisioned S3 buckets
+aws --endpoint-url=http://localhost:4566 s3 ls
+```
+
+---
+
+## 10. Known Limitations
+- **In-Memory H2 DB**: All account modifications, balances, and payment records reset on backend restart.
+- **Local AWS Simulation Only**: No live AWS credentials or connections are initialized.
+- **No Client Authentication**: No login or JWT validation is implemented. All endpoints are open.
+
+---
+
+## 11. Future Improvements
+- **Authentication**: Implementing OAuth2 / OIDC authentication flow for portal access.
+- **Real Oracle DB**: Migrating persistence layer from H2 simulation to a containerized Oracle Express Database.
+- **Rate Limiting**: Integrating Spring Cloud Gateway or Bucket4j for request rate control.
+- **Audit Trails**: Storing detailed payload records for security auditing.
