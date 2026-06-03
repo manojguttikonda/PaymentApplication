@@ -1,3 +1,9 @@
+variable "localstack_endpoint" {
+  type        = string
+  description = "Localstack endpoint URL"
+  default     = "http://localhost:4566"
+}
+
 provider "aws" {
   access_key                  = "test"
   secret_key                  = "test"
@@ -7,8 +13,8 @@ provider "aws" {
   skip_requesting_account_id  = true
 
   endpoints {
-    ecs = "http://localhost:4566"
-    s3  = "http://localhost:4566"
-    ssm = "http://localhost:4566"
+    ecs = var.localstack_endpoint
+    s3  = var.localstack_endpoint
+    ssm = var.localstack_endpoint
   }
 }
