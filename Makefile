@@ -1,48 +1,25 @@
-# Makefile for Apex Digital Banking Payment Application
+VERSION := $(shell cat VERSION)
 
-.PHONY: help build test deploy teardown logs clean
-
-help:
-	@echo "Apex Banking Makefile Orchestrator"
-	@echo "----------------------------------"
-	@echo "Available commands:"
-	@echo "  make build      - Compile and package Java backend (jar) and build Angular frontend"
-	@echo "  make test       - Run JUnit unit tests for the Java backend"
-	@echo "  make deploy     - Deploy the full stack (LocalStack, Spring Boot, Angular) using Docker Compose"
-	@echo "  make teardown   - Tear down all Docker Compose containers, networks, and volumes"
-	@echo "  make logs       - Stream logs from all running Docker services"
-	@echo "  make clean      - Clean compilation targets and build outputs"
+.PHONY: build test deploy teardown
 
 build:
-	@echo "===> Compiling Java Backend..."
+	@echo "Building version $(VERSION)..."
 	cd backend && mvn clean package -DskipTests
-	@echo "===> Compiling Angular Frontend..."
 	cd frontend && npm install && npm run build
 
 test:
-	@echo "===> Running Backend JUnit Tests..."
-	cd backend && mvn clean test
+	@echo "Running backend tests..."
+	cd backend && mvn test
+	@echo "Running frontend lint..."
+	cd frontend && npm run lint
 
 deploy:
-	@echo "===> Deploying Apex Ecosystem locally..."
-	docker compose up -d --build
-	@echo "--------------------------------------------------------"
-	@echo "Services are starting up!"
-	@echo "- Angular Frontend: http://localhost:4200"
-	@echo "- Spring Boot Backend: http://localhost:8080"
-	@echo "- LocalStack (AWS Simulator): http://localhost:4566"
-	@echo "--------------------------------------------------------"
+	@echo "Starting LocalStack and services..."
+	docker-compose up -d
+	@echo "Applying Terraform..."
+	cd infra && terraform init && terraform apply -auto-approve
 
 teardown:
-	@echo "===> Stopping and cleaning Docker containers..."
-	docker compose down -v
-
-logs:
-	docker compose logs -f
-
-clean:
-	@echo "===> Cleaning target outputs..."
-	cd backend && mvn clean
-	rm -rf frontend/dist
-	rm -rf frontend/node_modules
-	rm -rf .localstack/
+	@echo "Tearing down..."
+	docker-compose down -v
+	cd infra && terraform destroy -auto-approve
