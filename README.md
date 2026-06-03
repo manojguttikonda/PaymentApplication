@@ -78,6 +78,7 @@ Follow these step-by-step instructions to boot the ecosystem:
 
 ## 6. Running Tests
 
+### Automated Tests
 To run the automated tests validating the business rules, validations, and endpoints:
 ```bash
 make test
@@ -85,6 +86,51 @@ make test
 This executes:
 - **Backend Unit & Integration Tests**: 13 unit tests (`PaymentServiceTest`) and integration tests (`PaymentControllerIntegrationTest`) covering business rule validations, idempotency check, database updates, and endpoint constraints.
 - **Frontend Compilation Checks**: Validates typescript builds using `tsc --noEmit` check.
+
+### Manual API & DB Verification (Local CLI)
+If running the application locally, you can verify the business rules and database state using these copy-pasteable `curl` commands:
+
+1. **Verify seeded accounts in DB (Look up Account 1001)**:
+   ```bash
+   curl -s http://localhost:8080/api/accounts/1001
+   # Expected Output: {"accountId":1001,"accountName":"Alice Savings","currencyCode":"CAD","availableBalance":5000.00}
+   ```
+
+2. **Execute a successful transfer of $100.00 CAD (Alice -> Bob)**:
+   ```bash
+   curl -i -X POST -H "Content-Type: application/json" -d '{"requestId": "test-req-001", "sourceAccountId": 1001, "destinationAccountId": 1002, "amount": 100.00, "currencyCode": "CAD"}' http://localhost:8080/api/payments
+   # Expected Output: {"paymentId":1,"requestId":"test-req-001","status":"SUCCESS","errorMessage":null}
+   ```
+
+3. **Verify account balance mutation in DB**:
+   ```bash
+   curl -s http://localhost:8080/api/accounts/1001
+   # Expected Output: {"accountId":1001,"availableBalance":4900.00,...}
+   ```
+
+4. **Verify Idempotency Guarantee (Re-submit duplicate transaction with same request ID)**:
+   ```bash
+   curl -i -X POST -H "Content-Type: application/json" -d '{"requestId": "test-req-001", "sourceAccountId": 1001, "destinationAccountId": 1002, "amount": 100.00, "currencyCode": "CAD"}' http://localhost:8080/api/payments
+   # Expected Output: {"paymentId":1,"requestId":"test-req-001","status":"SUCCESS","errorMessage":null}
+   # (And Alice's balance remains $4900.00 — no double debit occurs)
+   ```
+
+5. **Verify Rejection: Insufficient Funds (Alice tries to send $9999.00)**:
+   ```bash
+   curl -i -X POST -H "Content-Type: application/json" -d '{"requestId": "test-req-002", "sourceAccountId": 1001, "destinationAccountId": 1002, "amount": 9999.00, "currencyCode": "CAD"}' http://localhost:8080/api/payments
+   # Expected Output: {"paymentId":2,"requestId":"test-req-002","status":"REJECTED","errorMessage":"Insufficient funds"}
+   ```
+
+6. **Verify Rejection: Currency Mismatch (Alice tries to send USD instead of CAD)**:
+   ```bash
+   curl -i -X POST -H "Content-Type: application/json" -d '{"requestId": "test-req-003", "sourceAccountId": 1001, "destinationAccountId": 1002, "amount": 50.00, "currencyCode": "USD"}' http://localhost:8080/api/payments
+   # Expected Output: {"paymentId":3,"requestId":"test-req-003","status":"REJECTED","errorMessage":"Currency mismatch"}
+   ```
+
+7. **Verify Transaction Ledger Query (Load History for Account 1001)**:
+   ```bash
+   curl -s http://localhost:8080/api/accounts/1001/payments
+   ```
 
 ---
 
