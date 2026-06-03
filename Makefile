@@ -17,10 +17,10 @@ deploy:
 	@echo "Starting LocalStack and services..."
 	docker-compose up -d
 	@echo "Applying Terraform..."
-	docker run --rm -v $(PWD)/infra:/workspace -w /workspace --network paymentapplication_default hashicorp/terraform:1.5.7 init
-	docker run --rm -v $(PWD)/infra:/workspace -w /workspace --network paymentapplication_default hashicorp/terraform:1.5.7 apply -var="localstack_endpoint=http://localstack:4566" -auto-approve
+	docker run --rm -v "$(PWD)/infra:/workspace" -w /workspace --network paymentapplication_default hashicorp/terraform:1.5.7 init
+	docker run --rm -v "$(PWD)/infra:/workspace" -w /workspace --network paymentapplication_default hashicorp/terraform:1.5.7 apply -var="localstack_endpoint=http://localstack:4566" -auto-approve
 
 teardown:
 	@echo "Tearing down..."
 	docker-compose down -v
-	docker run --rm -v $(PWD)/infra:/workspace -w /workspace --network paymentapplication_default hashicorp/terraform:1.5.7 destroy -var="localstack_endpoint=http://localstack:4566" -auto-approve
+	docker run --rm -v "$(PWD)/infra:/workspace" -w /workspace --network paymentapplication_default hashicorp/terraform:1.5.7 destroy -var="localstack_endpoint=http://localstack:4566" -auto-approve
