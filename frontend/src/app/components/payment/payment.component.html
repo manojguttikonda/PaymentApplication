@@ -1,0 +1,289 @@
+<div class="dashboard-container">
+  <!-- Brand / Header -->
+  <header class="dashboard-header animate-fade-in">
+    <div>
+      <h1>Digital Banking Payment Hub</h1>
+      <p class="subtitle">Securely transfer funds between accounts with instant validation and idempotency protection.</p>
+    </div>
+  </header>
+
+  <!-- Main Dashboard Layout Grid -->
+  <div class="accounts-grid" style="grid-template-columns: 1fr; gap: 2rem;">
+    
+    <!-- TOP ROW: Two Column Layout (Lookup + Submit on Left, History on Right) -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 2rem; align-items: start;">
+      
+      <!-- LEFT HAND PANEL: Lookup & Transfer -->
+      <div style="display: flex; flex-direction: column; gap: 2rem;">
+        
+        <!-- SECTION 1: ACCOUNT LOOKUP -->
+        <section class="form-card animate-fade-in" style="max-width: 100%; padding: 2rem;">
+          <div class="form-header" style="margin-bottom: 1.5rem;">
+            <h2><i class="fa-solid fa-magnifying-glass"></i> Section 1: Account Lookup</h2>
+            <p class="form-help">Verify account existence, currency, and available balance before sending payments.</p>
+          </div>
+
+          <div class="banking-form">
+            <div class="form-group">
+              <label for="lookupAccountId">Enter Account ID</label>
+              <div class="idempotency-group">
+                <input
+                  type="number"
+                  id="lookupAccountId"
+                  class="form-control"
+                  style="padding-left: 1rem;"
+                  placeholder="e.g., 1001"
+                  [(ngModel)]="lookupAccountId"
+                  (keyup.enter)="lookupAccount()"
+                />
+                <button type="button" class="btn btn-primary" (click)="lookupAccount()" [disabled]="lookupLoading">
+                  <span *ngIf="lookupLoading" class="spinner btn-spinner"></span>
+                  <span *ngIf="!lookupLoading">Look Up</span>
+                </button>
+              </div>
+              <div *ngIf="lookupError" class="validation-msg" style="margin-top: 0.5rem;">
+                <i class="fa-solid fa-triangle-exclamation"></i> {{ lookupError }}
+              </div>
+            </div>
+
+            <!-- Lookup Results Card -->
+            <div *ngIf="lookedUpAccount" class="credit-card card-color-0 animate-slide-in" style="height: 180px; width: 100%; margin-top: 1rem; border-radius: 16px;">
+              <div class="card-glass"></div>
+              <div class="card-header">
+                <span class="card-brand"><i class="fa-solid fa-vault"></i> Verified Account</span>
+                <span class="card-chip"><i class="fa-solid fa-check-double" style="color: #10b981;"></i></span>
+              </div>
+              <div class="card-body">
+                <p class="balance-label">Available Balance</p>
+                <h3 class="balance-value">{{ lookedUpAccount.availableBalance | currency: lookedUpAccount.currencyCode : 'symbol' }}</h3>
+              </div>
+              <div class="card-footer">
+                <div>
+                  <p class="card-holder">Holder Name</p>
+                  <p class="holder-name" style="font-size: 0.95rem;">{{ lookedUpAccount.accountName }}</p>
+                </div>
+                <div>
+                  <p class="card-number-lbl">Account ID</p>
+                  <p class="card-number-val" style="font-size: 0.95rem;">ID: {{ lookedUpAccount.accountId }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 2: SUBMIT PAYMENT FORM -->
+        <section class="form-card animate-fade-in" style="max-width: 100%; padding: 2rem;">
+          <div class="form-header" style="margin-bottom: 1.5rem;">
+            <h2><i class="fa-solid fa-paper-plane"></i> Section 2: Submit Payment</h2>
+            <p class="form-help">Initiate a transactional transfer of funds.</p>
+          </div>
+
+          <!-- Alert Banners -->
+          <div *ngIf="successMessage" class="alert alert-success animate-slide-in">
+            <i class="fa-solid fa-circle-check" style="font-size: 1.25rem;"></i>
+            <div>{{ successMessage }}</div>
+          </div>
+
+          <div *ngIf="warningMessage" class="alert alert-danger" style="background-color: rgba(245, 158, 11, 0.1); border-color: #f59e0b; color: #fef08a;" class="alert animate-slide-in">
+            <i class="fa-solid fa-triangle-exclamation" style="font-size: 1.25rem; color: #f59e0b;"></i>
+            <div>{{ warningMessage }}</div>
+          </div>
+
+          <div *ngIf="errorMessage" class="alert alert-danger animate-slide-in">
+            <i class="fa-solid fa-circle-exclamation" style="font-size: 1.25rem;"></i>
+            <div>{{ errorMessage }}</div>
+          </div>
+
+          <form [formGroup]="paymentForm" (ngSubmit)="submitPayment()" class="banking-form">
+            
+            <!-- Request ID / Idempotency Key -->
+            <div class="form-group">
+              <label for="requestId">Request ID (Idempotency Key)</label>
+              <div class="idempotency-group">
+                <input
+                  type="text"
+                  id="requestId"
+                  class="form-control readonly-input"
+                  style="padding-left: 1rem;"
+                  formControlName="requestId"
+                  readonly
+                />
+                <button type="button" class="btn btn-secondary btn-refresh-key" (click)="regenerateRequestId()" title="Regenerate Request ID">
+                  <i class="fa-solid fa-arrows-rotate"></i>
+                </button>
+              </div>
+              <p class="form-help">Prevents double-charging if submitted multiple times.</p>
+            </div>
+
+            <!-- Source Account -->
+            <div class="form-group">
+              <label for="sourceAccountId">Source Account ID</label>
+              <input
+                type="number"
+                id="sourceAccountId"
+                class="form-control"
+                style="padding-left: 1rem;"
+                placeholder="e.g., 1001"
+                formControlName="sourceAccountId"
+              />
+              <div *ngIf="paymentForm.get('sourceAccountId')?.touched && paymentForm.get('sourceAccountId')?.invalid" class="validation-msg">
+                Source Account ID is required and must be positive.
+              </div>
+            </div>
+
+            <!-- Destination Account -->
+            <div class="form-group">
+              <label for="destinationAccountId">Destination Account ID</label>
+              <input
+                type="number"
+                id="destinationAccountId"
+                class="form-control"
+                style="padding-left: 1rem;"
+                placeholder="e.g., 1002"
+                formControlName="destinationAccountId"
+              />
+              <div *ngIf="paymentForm.get('destinationAccountId')?.touched && paymentForm.get('destinationAccountId')?.invalid" class="validation-msg">
+                Destination Account ID is required and must be positive.
+              </div>
+            </div>
+
+            <!-- Amount & Currency -->
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1rem;">
+              <div class="form-group">
+                <label for="amount">Amount</label>
+                <div class="input-wrapper">
+                  <input
+                    type="number"
+                    id="amount"
+                    step="0.01"
+                    class="form-control"
+                    style="padding-left: 1rem;"
+                    placeholder="0.00"
+                    formControlName="amount"
+                  />
+                </div>
+                <div *ngIf="paymentForm.get('amount')?.touched && paymentForm.get('amount')?.invalid" class="validation-msg">
+                  Amount must be at least 0.01.
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="currencyCode">Currency</label>
+                <input
+                  type="text"
+                  id="currencyCode"
+                  class="form-control"
+                  style="padding-left: 1rem;"
+                  placeholder="CAD"
+                  maxlength="3"
+                  formControlName="currencyCode"
+                />
+                <div *ngIf="paymentForm.get('currencyCode')?.touched && paymentForm.get('currencyCode')?.invalid" class="validation-msg">
+                  3-char code.
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="margin-top: 1rem;" [disabled]="paymentLoading || paymentForm.invalid">
+              <span *ngIf="paymentLoading" class="spinner btn-spinner"></span>
+              <span *ngIf="!paymentLoading"><i class="fa-solid fa-shield-halved"></i> Authorize Transfer</span>
+            </button>
+          </form>
+        </section>
+
+      </div>
+
+      <!-- RIGHT HAND PANEL: TRANSACTION HISTORY -->
+      <section class="form-card animate-fade-in" style="max-width: 100%; padding: 2rem;">
+        <div class="form-header" style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+          <div>
+            <h2><i class="fa-solid fa-list-ul"></i> Section 3: Payment History</h2>
+            <p class="form-help">View all payment records processed for a specific account.</p>
+          </div>
+        </div>
+
+        <!-- History Input Filter Bar -->
+        <div class="banking-form" style="margin-bottom: 2rem;">
+          <div class="form-group">
+            <label for="historyAccountId">Query Account History</label>
+            <div class="idempotency-group">
+              <input
+                type="number"
+                id="historyAccountId"
+                class="form-control"
+                style="padding-left: 1rem;"
+                placeholder="Enter Account ID"
+                [(ngModel)]="historyAccountId"
+                (keyup.enter)="loadHistory()"
+              />
+              <button type="button" class="btn btn-secondary" (click)="loadHistory()" [disabled]="historyLoading">
+                <span *ngIf="historyLoading" class="spinner btn-spinner"></span>
+                <span *ngIf="!historyLoading">Load History</span>
+              </button>
+            </div>
+            <div *ngIf="historyError" class="validation-msg" style="margin-top: 0.5rem;">
+              <i class="fa-solid fa-triangle-exclamation"></i> {{ historyError }}
+            </div>
+          </div>
+        </div>
+
+        <!-- History Results -->
+        <div *ngIf="historyLoading" class="loading-state">
+          <div class="spinner"></div>
+          <p>Retrieving transaction ledger...</p>
+        </div>
+
+        <div *ngIf="!historyLoading && paymentHistory.length === 0" class="empty-state">
+          <i class="fa-solid fa-receipt empty-icon"></i>
+          <p>No payment history found for this account.</p>
+        </div>
+
+        <div *ngIf="!historyLoading && paymentHistory.length > 0" class="table-container animate-fade-in">
+          <table class="transaction-table">
+            <thead>
+              <tr>
+                <th>Tx ID</th>
+                <th>Source / Dest</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let tx of paymentHistory" class="transaction-row">
+                <td class="tx-id" [title]="'Request ID: ' + tx.requestId">
+                  <strong>#{{ tx.paymentId }}</strong>
+                  <div style="font-size: 0.7rem; color: var(--text-muted);">{{ tx.requestId.slice(0, 8) }}...</div>
+                </td>
+                <td>
+                  <div style="font-size: 0.85rem;">
+                    From: <span class="acc-badge">{{ tx.sourceAccountId }}</span>
+                  </div>
+                  <div style="font-size: 0.85rem; margin-top: 0.25rem;">
+                    To: <span class="acc-badge">{{ tx.destinationAccountId }}</span>
+                  </div>
+                </td>
+                <td class="tx-amount">
+                  {{ tx.amount | currency: tx.currencyCode : 'symbol' }}
+                </td>
+                <td>
+                  <span class="status-badge" [ngClass]="tx.status.toLowerCase()">
+                    {{ tx.status }}
+                  </span>
+                  <div *ngIf="tx.errorMessage" style="font-size: 0.75rem; color: var(--danger-color); margin-top: 0.25rem; max-width: 150px; word-wrap: break-word;">
+                    {{ tx.errorMessage }}
+                  </div>
+                </td>
+                <td style="font-size: 0.8rem; color: var(--text-muted);">
+                  {{ tx.createdTs | date:'mediumTime' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+
+  </div>
+</div>

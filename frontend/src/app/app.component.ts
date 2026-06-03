@@ -23,13 +23,7 @@ import { CommonModule } from '@angular/common';
           
           <div class="nav-links">
             <a routerLink="/dashboard" routerLinkActive="active" class="nav-item">
-              <i class="fa-solid fa-chart-line"></i> Dashboard
-            </a>
-            <a routerLink="/load" routerLinkActive="active" class="nav-item">
-              <i class="fa-solid fa-circle-dollar-to-slot"></i> Load Funds
-            </a>
-            <a routerLink="/transfer" routerLinkActive="active" class="nav-item">
-              <i class="fa-solid fa-paper-plane"></i> Transfer
+              <i class="fa-solid fa-chart-line"></i> Payment Hub
             </a>
           </div>
         </div>

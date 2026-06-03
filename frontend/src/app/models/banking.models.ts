@@ -1,31 +1,33 @@
 export interface Account {
-  id: string;
-  accountNumber: string;
-  ownerName: string;
-  balance: number;
-  createdAt: string;
-  updatedAt: string;
+  accountId: number;
+  accountName: string;
+  currencyCode: string;
+  availableBalance: number;
 }
 
-export interface Payment {
-  id: string;
-  sourceAccountNumber: string;
-  destinationAccountNumber: string;
+export interface PaymentRequestDto {
+  requestId: string;
+  sourceAccountId: number;
+  destinationAccountId: number;
   amount: number;
-  status: 'SUCCESS' | 'FAILED' | 'PENDING';
-  idempotencyKey: string;
-  paymentDate: string;
-  failureReason?: string;
+  currencyCode: string;
 }
 
-export interface PaymentRequest {
-  sourceAccountNumber: string;
-  destinationAccountNumber: string;
-  amount: number;
-  idempotencyKey: string;
+export interface PaymentResponseDto {
+  paymentId?: number;
+  requestId: string;
+  status: 'SUCCESS' | 'FAILED' | 'DUPLICATE' | 'REJECTED';
+  errorMessage?: string;
 }
 
-export interface LoadAccountRequest {
-  accountNumber: string;
+export interface PaymentRecord {
+  paymentId: number;
+  requestId: string;
+  sourceAccountId: number;
+  destinationAccountId: number;
   amount: number;
+  currencyCode: string;
+  status: 'SUCCESS' | 'FAILED' | 'DUPLICATE' | 'REJECTED';
+  errorMessage?: string;
+  createdTs: string;
 }
